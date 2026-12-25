@@ -115,6 +115,8 @@ export function sendWebResponse(res, response) {
   }
   pipeline(Readable.fromWeb(response.body), res, (error) => {
     if (!error) return;
+    // Клієнт закрив зʼєднання посеред стріму — це звичайний вихід, не помилка сервера.
+    if (error.code === 'ERR_STREAM_PREMATURE_CLOSE') return;
     console.error('[server] Помилка стріму відповіді:', error);
     res.destroy(error);
   });
