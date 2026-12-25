@@ -5,7 +5,7 @@
  * зʼєднання клієнтом не скасовує SSR-рендер.
  */
 import { createServer } from 'node:http';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   parseSiteOrigin,
@@ -95,6 +95,32 @@ describe('sendWebResponse', () => {
       await tick();
       expect(thrown).toBeNull();
     } finally {
+      await close();
+    }
+  });
+  it('не логує ERR_STREAM_PREMATURE_CLOSE як помилку сервера', async () => {
+    const logged = [];
+    const spy = vi.spyOn(console, 'error').mockImplementation((...args) => {
+      logged.push(args);
+    });
+    const { url, close } = await startServer((req, res) => {
+      const body = new ReadableStream({
+        start: (controller) => controller.enqueue(encoder.encode('чанк')),
+        pull: () => new Promise(() => {}),
+      });
+      sendWebResponse(res, new Response(body, { status: 200 }));
+    });
+    try {
+      const controller = new AbortController();
+      const response = await fetch(`${url}/`, { signal: controller.signal });
+      const reader = response.body.getReader();
+      await reader.read();
+      controller.abort();
+      await reader.cancel().catch(() => {});
+      await tick(100);
+      expect(logged).toEqual([]);
+    } finally {
+      spy.mockRestore();
       await close();
     }
   });
